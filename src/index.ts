@@ -21,10 +21,11 @@ const CONFIG = {
 
 // ─── Nickname validation ─────────────────────────────────────────────────────
 // Aceita: "Nome - nick" | "Nome Sobrenome - nick1 - nick2" | etc.
-// O nome deve começar e terminar com letra (pode ter espaços internos).
-// Os nicks são alfanuméricos ou underscore.
+// O nome DEVE começar com maiúscula (evita inversão nick - Nome).
+// O nome deve terminar com letra e pode ter espaços e letras internamente.
+// Os nicks aceitam qualquer caractere não-espaço.
 const NICKNAME_REGEX =
-  /^[A-Za-zÀ-ÿ](?:[A-Za-zÀ-ÿ\s]*[A-Za-zÀ-ÿ])? - \S+( - \S+)*$/;
+  /^[A-ZÀ-ÖØ-Ý](?:[A-Za-zÀ-ÿ\s]*[A-Za-zÀ-ÿ])? - \S+( - \S+)*$/;
 
 function isValidNickname(nickname: string): boolean {
   return NICKNAME_REGEX.test(nickname);

@@ -27,17 +27,19 @@ O nome pode ter mais de uma palavra e o usuário pode ter quantos nicks quiser, 
 
 ### Exemplos inválidos
 
-| Apelido      | Motivo                          |
-|--------------|---------------------------------|
-| `joaosilva`  | Sem separador ` - `             |
-| `João - `    | Nick vazio após o separador     |
-| `- js`       | Nome não pode começar com traço |
-| `123 - js`   | Nome deve começar com letra     |
-| `João Silva` | Faltando ` - nick`              |
+| Apelido         | Motivo                              |
+|-----------------|-------------------------------------|
+| `joaosilva`     | Sem separador ` - `                 |
+| `João - `       | Nick vazio após o separador         |
+| `- js`          | Nome não pode começar com traço     |
+| `123 - js`      | Nome deve começar com letra         |
+| `João Silva`    | Faltando ` - nick`                  |
+| `js - João`     | Nome deve começar com maiúscula     |
+| `joao - João`   | Nome deve começar com maiúscula     |
 
 ### Regras
 
-- O **nome** deve começar e terminar com uma letra (acentos são aceitos). Pode ter espaços internos.
+- O **nome** deve começar com **letra maiúscula** e terminar com uma letra (acentos são aceitos). Pode ter espaços internos.
 - O **separador** entre nome e nicks é sempre ` - ` (espaço, traço, espaço).
 - Os **nicks** aceitam qualquer caractere que não seja espaço em branco (letras, números, símbolos, emojis, etc.).
 - É obrigatório ter pelo menos um nick.
