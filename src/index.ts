@@ -1,33 +1,24 @@
-import { TeamSpeak } from "ts3-nodejs-library";
-import { TeamSpeakClient } from "ts3-nodejs-library/src/node/Client";
-import { ClientType } from "ts3-nodejs-library/src/types/enum";
+import { TeamSpeak, TeamSpeakClient } from "ts3-nodejs-library";
+import { ClientType } from "ts3-nodejs-library/lib/types/enum";
+import express from "express";
 
-// ─── Configuration ───────────────────────────────────────────────────────────
+// ─── Configuration (via env vars injetadas pelo docker-compose) ───────────────
 const CONFIG = {
-  host: "IP_DO_SERVIDOR",
-  queryport: 10011,
-  serverport: 9987,
-  username: "serveradmin",
-  password: "SENHA_QUERY",
-
-  // ID do canal para onde mover clientes com apelido inválido.
-  // Deixe como "" para expulsar do servidor em vez de mover.
-  quarantineChannelId: "",
-
-  // Intervalo (ms) para verificar apelidos de todos os clientes online.
-  // Detecta alterações de apelido pois o TS3 não emite evento para isso.
-  checkIntervalMs: 60_000,
-
-  // Idioma padrão quando o país do cliente não é detectado.
-  // Opções: "PT", "BR", "EN", "ES", "KR", "ZH"
-  defaultLang: "PT",
+  host: process.env.TS_HOST ?? "localhost",
+  queryport: parseInt(process.env.TS_QUERY_PORT ?? "10011", 10),
+  serverport: parseInt(process.env.TS_SERVER_PORT ?? "9987", 10),
+  username: process.env.TS_USER ?? "serveradmin",
+  password: process.env.TS_PASSWORD ?? "",
+  quarantineChannelId: process.env.TS_QUARANTINE_CHANNEL_ID ?? "",
+  checkIntervalMs: parseInt(process.env.TS_CHECK_INTERVAL_MS ?? "60000", 10),
+  defaultLang: process.env.TS_DEFAULT_LANG ?? "EN",
+  apiKey: process.env.API_KEY ?? "",
+  apiPort: parseInt(process.env.API_PORT ?? "3000", 10),
 };
 
 // ─── Nickname validation ─────────────────────────────────────────────────────
-// Aceita: "Nome - nick" | "Nome Sobrenome - nick1 - nick2" | etc.
+// Formato aceito: "Nome - nick" | "Nome Sobrenome - nick1 - nick2" etc.
 // O nome DEVE começar com maiúscula (evita inversão nick - Nome).
-// O nome deve terminar com letra e pode ter espaços e letras internamente.
-// Os nicks aceitam qualquer caractere não-espaço.
 const NICKNAME_REGEX =
   /^[A-ZÀ-ÖØ-Ý](?:[A-Za-zÀ-ÿ\s]*[A-Za-zÀ-ÿ])? - \S+( - \S+)*$/;
 
@@ -111,7 +102,6 @@ const LANG: Record<string, Messages> = {
   },
 };
 
-// Maps ISO 3166-1 alpha-2 country codes to a language key
 const COUNTRY_TO_LANG: Record<string, string> = {
   BR: "BR", PT: "PT",
   US: "EN", GB: "EN", AU: "EN", CA: "EN", NZ: "EN", IE: "EN", ZA: "EN",
@@ -122,7 +112,7 @@ const COUNTRY_TO_LANG: Record<string, string> = {
 };
 
 function getMessages(country: string): Messages {
-  const lang = COUNTRY_TO_LANG[country.toUpperCase()] ?? CONFIG.defaultLang;
+  const lang = COUNTRY_TO_LANG[country?.toUpperCase()] ?? CONFIG.defaultLang;
   return LANG[lang] ?? LANG[CONFIG.defaultLang] ?? LANG["EN"];
 }
 
@@ -133,6 +123,7 @@ const teamspeak = new TeamSpeak({
   serverport: CONFIG.serverport,
   username: CONFIG.username,
   password: CONFIG.password,
+  keepAlive: true,
 });
 
 async function enforceNickname(client: TeamSpeakClient): Promise<void> {
@@ -141,17 +132,17 @@ async function enforceNickname(client: TeamSpeakClient): Promise<void> {
   try {
     await client.poke(msgs.poke);
   } catch {
-    // poke can fail if client disconnected or has it disabled
+    // poke pode falhar se o cliente desconectou ou está com DMs bloqueadas
   }
 
   try {
     await client.message(msgs.detail);
   } catch {
-    // private message can fail for the same reasons
+    // mensagem privada pode falhar pelos mesmos motivos
   }
 
   if (CONFIG.quarantineChannelId) {
-    if (String(client.cid) !== String(CONFIG.quarantineChannelId)) {
+    if (client.cid !== CONFIG.quarantineChannelId) {
       await client.move(CONFIG.quarantineChannelId);
     }
     console.log(`[QUARANTINE] ${client.nickname} (${client.country ?? "?"})`);
@@ -161,8 +152,13 @@ async function enforceNickname(client: TeamSpeakClient): Promise<void> {
   }
 }
 
+let checkInterval: ReturnType<typeof setInterval> | null = null;
+
 teamspeak.on("ready", async () => {
-  console.log("Bot connected to TeamSpeak");
+  console.log("Bot conectado ao TeamSpeak");
+  console.log(`  host: ${CONFIG.host}:${CONFIG.queryport}`);
+  console.log(`  quarentena: ${CONFIG.quarantineChannelId || "desativada (kick)"}`);
+  console.log(`  intervalo de verificação: ${CONFIG.checkIntervalMs}ms`);
 
   const channels = await teamspeak.channelList();
   console.log("\n=== Canais disponíveis ===");
@@ -171,32 +167,75 @@ teamspeak.on("ready", async () => {
   }
   console.log("=========================\n");
 
-  setInterval(async () => {
-    try {
-      const clients = await teamspeak.clientList();
-      const regular = clients.filter(c => c.type === ClientType.Regular);
-      for (const client of regular) {
-        if (!isValidNickname(client.nickname)) {
-          await enforceNickname(client).catch(err =>
-            console.error(`[CHECK] Error enforcing ${client.nickname}:`, err.message)
-          );
+  if (!checkInterval) {
+    checkInterval = setInterval(async () => {
+      try {
+        const clients = await teamspeak.clientList();
+        const regular = clients.filter(c => c.type === ClientType.Regular);
+        for (const client of regular) {
+          if (!isValidNickname(client.nickname)) {
+            await enforceNickname(client).catch(err =>
+              console.error(`[CHECK] Erro ao enforçar ${client.nickname}:`, err.message)
+            );
+          }
         }
+      } catch (err: any) {
+        console.error("[CHECK] Erro ao listar clientes:", err.message);
       }
-    } catch (err: any) {
-      console.error("[CHECK] clientList error:", err.message);
-    }
-  }, CONFIG.checkIntervalMs);
+    }, CONFIG.checkIntervalMs);
+  }
+});
+
+teamspeak.on("close", async () => {
+  console.log("[RECONNECT] Conexão encerrada, tentando reconectar...");
+  checkInterval = null;
+  await teamspeak.reconnect(-1, 5000);
 });
 
 teamspeak.on("clientconnect", async ({ client }) => {
-  console.log(`[CONNECT] ${client.nickname} (${client.country ?? "?"})`);
+  console.log(`[CONNECT] ${client.nickname} | country=${JSON.stringify(client.country)} | ip=${JSON.stringify((client as any).clientIp ?? (client as any).connectionClientIp ?? "n/a")}`);
   if (!isValidNickname(client.nickname)) {
     await enforceNickname(client).catch(err =>
-      console.error(`[CONNECT] Error enforcing ${client.nickname}:`, err.message)
+      console.error(`[CONNECT] Erro ao enforçar ${client.nickname}:`, err.message)
     );
   }
 });
 
 teamspeak.on("error", err => {
   console.error("[ERROR]", err.message);
+});
+
+// ─── HTTP API ────────────────────────────────────────────────────────────────
+const app = express();
+
+app.use((req, res, next) => {
+  if (req.headers["x-api-key"] !== CONFIG.apiKey || !CONFIG.apiKey) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  next();
+});
+
+app.get("/clients", async (_req, res) => {
+  try {
+    const [clients, channels] = await Promise.all([
+      teamspeak.clientList({ clientType: 0 }),
+      teamspeak.channelList(),
+    ]);
+
+    const channelMap = Object.fromEntries(channels.map(ch => [ch.cid, ch.name]));
+
+    const result = clients.map(c => ({
+      nick: c.nickname,
+      channel: channelMap[c.cid] ?? "",
+    }));
+
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.listen(CONFIG.apiPort, () => {
+  console.log(`API HTTP escutando na porta ${CONFIG.apiPort}`);
 });

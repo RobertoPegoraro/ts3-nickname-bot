@@ -49,7 +49,7 @@ O nome pode ter mais de uma palavra e o usuário pode ter quantos nicks quiser, 
 ## Idiomas suportados
 
 O bot detecta o país do usuário via TeamSpeak e envia as mensagens no idioma correspondente. Países não mapeados recebem
-mensagens em inglês.
+mensagens no idioma definido em `TS_DEFAULT_LANG` (padrão: inglês).
 
 | Idioma              | Países                                                                                            |
 |---------------------|---------------------------------------------------------------------------------------------------|
@@ -64,25 +64,24 @@ mensagens em inglês.
 
 ## Configuração
 
-Abra o arquivo `src/index.ts` e edite o objeto `CONFIG` no topo:
+Toda a configuração é feita via variáveis de ambiente. Copie o arquivo de exemplo e edite os valores:
 
-```ts
-const CONFIG = {
-  host: "IP_DO_SERVIDOR",      // IP ou domínio do servidor TS3
-  queryport: 10011,            // Porta do ServerQuery (padrão: 10011)
-  serverport: 9987,            // Porta de voz do servidor (padrão: 9987)
-  username: "serveradmin",     // Usuário do ServerQuery
-  password: "SENHA_QUERY",     // Senha do ServerQuery
-
-  // ID do canal para onde mover usuários com apelido inválido.
-  // Deixe como "" para expulsar do servidor (kick) em vez de mover.
-  quarantineChannelId: "",
-
-  // Intervalo em milissegundos para verificar todos os clientes online.
-  // Necessário pois o TS3 não emite evento de troca de apelido.
-  checkIntervalMs: 60_000,
-};
+```bash
+cp .env.example .env
 ```
+
+| Variável                  | Padrão      | Descrição                                                                          |
+|---------------------------|-------------|------------------------------------------------------------------------------------|
+| `TS_HOST`                 | `localhost` | IP ou domínio do servidor TS3                                                      |
+| `TS_QUERY_PORT`           | `10011`     | Porta do ServerQuery                                                               |
+| `TS_SERVER_PORT`          | `9987`      | Porta de voz do servidor                                                           |
+| `TS_USER`                 | `serveradmin` | Usuário do ServerQuery                                                           |
+| `TS_PASSWORD`             | —           | Senha do ServerQuery (**obrigatório**)                                             |
+| `TS_QUARANTINE_CHANNEL_ID`| —           | ID do canal de quarentena. Vazio = expulsa do servidor (kick)                      |
+| `TS_CHECK_INTERVAL_MS`    | `300000`    | Intervalo (ms) para verificar todos os clientes online. Padrão: 5 minutos          |
+| `TS_DEFAULT_LANG`         | `BR`        | Idioma padrão para países não mapeados (`BR`, `PT`, `EN`, `ES`, `KR`, `ZH`)       |
+| `API_KEY`                 | —           | Chave de autenticação da API HTTP (**obrigatório**)                                |
+| `API_PORT`                | `3000`      | Porta da API HTTP                                                                  |
 
 ### Como encontrar o ID do canal de quarentena
 
@@ -92,20 +91,59 @@ const CONFIG = {
 
 ---
 
-## Instalação no servidor
+## Instalação
 
-### Pré-requisitos
+### Com Docker (recomendado)
 
-- Node.js 18 ou superior
-- Acesso SSH ao servidor
-- Credenciais do ServerQuery do TS3 (usuário `serveradmin` ou query com permissões)
+**Pré-requisitos:** Docker e Docker Compose instalados.
 
-### Passo a passo
-
-**1. Copie os arquivos para o servidor**
+**1. Clone o repositório**
 
 ```bash
-scp -r . usuario@IP_DO_SERVIDOR:/home/usuario/ts3-nickname-bot
+git clone https://github.com/RobertoPegoraro/ts3-nickname-bot.git
+cd ts3-nickname-bot
+```
+
+**2. Configure o arquivo `.env`**
+
+```bash
+cp .env.example .env
+```
+
+Edite o `.env` e preencha pelo menos `TS_HOST`, `TS_PASSWORD`, `API_KEY`. Também preencha TS_QUARANTINE_CHANNEL_ID com o ID do canal da Recepção.
+
+**3. Suba o container**
+
+```bash
+docker compose up -d
+```
+
+O bot será compilado e iniciado automaticamente. Para ver os logs:
+
+```bash
+docker compose logs -f
+```
+
+**Outros comandos úteis**
+
+```bash
+docker compose restart   # Reiniciar o bot
+docker compose stop      # Parar o bot
+docker compose down      # Parar e remover o container
+docker compose pull      # Atualizar a imagem base
+```
+
+---
+
+### Sem Docker (Node.js + PM2)
+
+**Pré-requisitos:** Node.js 18 ou superior.
+
+**1. Clone o repositório**
+
+```bash
+git clone https://github.com/RobertoPegoraro/ts3-nickname-bot.git
+cd ts3-nickname-bot
 ```
 
 **2. Instale as dependências**
@@ -114,11 +152,21 @@ scp -r . usuario@IP_DO_SERVIDOR:/home/usuario/ts3-nickname-bot
 npm install
 ```
 
-**3. Configure o bot**
+**3. Configure o arquivo `.env`**
 
-Edite `src/index.ts` com os dados do seu servidor (veja seção [Configuração](#configuração) acima).
+```bash
+cp .env.example .env
+```
 
-**4. Teste se o bot conecta**
+Edite o `.env` e preencha pelo menos `TS_HOST`, `TS_PASSWORD`, `API_KEY`. Também preencha TS_QUARANTINE_CHANNEL_ID com o ID do canal da Recepção.
+
+**4. Compile o projeto**
+
+```bash
+npm run build
+```
+
+**5. Teste a conexão**
 
 ```bash
 npm start
@@ -127,34 +175,42 @@ npm start
 A saída esperada é:
 
 ```
-Bot connected to TeamSpeak
+API HTTP escutando na porta 3000
+Bot conectado ao TeamSpeak
+  host: 192.168.1.1:10011
+  quarentena: desativada (kick)
+  intervalo de verificação: 300000ms
+
+=== Canais disponíveis ===
+ID: 1      | Default Channel
+...
+=========================
 ```
 
 Pressione `Ctrl+C` para parar após confirmar que conectou.
 
-**5. Instale o PM2 para manter o bot rodando**
+**6. Instale o PM2 para manter o bot rodando**
 
 ```bash
 npm install -g pm2
 ```
 
-**6. Inicie o bot com PM2**
+**7. Inicie o bot com PM2**
 
 ```bash
-pm2 start "npm start" --name ts3-bot
+pm2 start npm --name ts3-bot -- start
 ```
 
-**7. Configure o PM2 para iniciar automaticamente após reboot**
+**8. Configure o PM2 para iniciar automaticamente após reboot**
 
 ```bash
 pm2 save
 pm2 startup
 ```
 
-Execute o comando que o `pm2 startup` imprimir na tela (ele vai gerar um comando com `sudo` específico para o seu
-sistema).
+Execute o comando que o `pm2 startup` imprimir na tela (ele vai gerar um comando com `sudo` específico para o seu sistema).
 
-### Comandos úteis do PM2
+**Comandos úteis do PM2**
 
 ```bash
 pm2 status          # Ver se o bot está rodando
@@ -166,13 +222,33 @@ pm2 delete ts3-bot  # Remover o processo do PM2
 
 ---
 
+## API HTTP
+
+O bot expõe uma API HTTP simples para consultar os clientes online. Todas as requisições exigem o header `x-api-key` com o valor de `API_KEY`.
+
+### `GET /clients`
+
+Retorna a lista de clientes regulares conectados ao servidor.
+
+```bash
+curl -H "x-api-key: SUA_API_KEY" http://localhost:3000/clients
+```
+
+```json
+[
+  { "nick": "João Silva - js", "channel": "Canal Geral" },
+  { "nick": "Ana - AnaTS",     "channel": "Canal de Voz" }
+]
+```
+
+---
+
 ## Como o bot funciona
 
 1. Ao conectar, o bot fica escutando eventos do servidor em tempo real.
 2. Quando um usuário entra (`clientconnect`), o apelido é verificado imediatamente.
-3. A cada `checkIntervalMs` ms (padrão: 60 segundos), o bot verifica todos os clientes online — isso detecta usuários
-   que trocaram o apelido após entrar.
+3. A cada `TS_CHECK_INTERVAL_MS` ms (padrão: 5 minutos), o bot verifica todos os clientes online — isso detecta usuários que trocaram o apelido após entrar.
 4. Se o apelido for inválido, o bot:
-    - Envia um **poke** (notificação popup) com aviso rápido
-    - Envia uma **mensagem privada** com o formato correto e exemplos no idioma do usuário
-    - **Move** o usuário para o canal de quarentena (se configurado) ou **expulsa** do servidor
+   - Envia um **poke** (notificação popup) com aviso rápido
+   - Envia uma **mensagem privada** com o formato correto e exemplos no idioma do usuário
+   - **Move** o usuário para o canal de quarentena (se `TS_QUARANTINE_CHANNEL_ID` configurado) ou **expulsa** do servidor

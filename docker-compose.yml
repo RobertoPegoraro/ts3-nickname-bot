@@ -1,0 +1,7 @@
+services:
+  ts3-nickname-bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${API_PORT:-3000}:${API_PORT:-3000}"
