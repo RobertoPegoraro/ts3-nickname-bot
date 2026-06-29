@@ -155,8 +155,15 @@ async function enforceNickname(client: TeamSpeakClient): Promise<void> {
   }
 }
 
-teamspeak.on("ready", () => {
+teamspeak.on("ready", async () => {
   console.log("Bot connected to TeamSpeak");
+
+  const channels = await teamspeak.channelList();
+  console.log("\n=== Canais disponíveis ===");
+  for (const ch of channels) {
+    console.log(`ID: ${ch.cid.padEnd(6)} | ${ch.name}`);
+  }
+  console.log("=========================\n");
 
   setInterval(async () => {
     try {
