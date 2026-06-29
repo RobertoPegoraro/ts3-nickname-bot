@@ -17,6 +17,10 @@ const CONFIG = {
   // Intervalo (ms) para verificar apelidos de todos os clientes online.
   // Detecta alterações de apelido pois o TS3 não emite evento para isso.
   checkIntervalMs: 60_000,
+
+  // Idioma padrão quando o país do cliente não é detectado.
+  // Opções: "PT", "BR", "EN", "ES", "KR", "ZH"
+  defaultLang: "PT",
 };
 
 // ─── Nickname validation ─────────────────────────────────────────────────────
@@ -118,8 +122,8 @@ const COUNTRY_TO_LANG: Record<string, string> = {
 };
 
 function getMessages(country: string): Messages {
-  const lang = COUNTRY_TO_LANG[country?.toUpperCase()] ?? "EN";
-  return LANG[lang] ?? LANG["EN"];
+  const lang = COUNTRY_TO_LANG[country.toUpperCase()] ?? CONFIG.defaultLang;
+  return LANG[lang] ?? LANG[CONFIG.defaultLang] ?? LANG["EN"];
 }
 
 // ─── Bot logic ───────────────────────────────────────────────────────────────
@@ -147,7 +151,9 @@ async function enforceNickname(client: TeamSpeakClient): Promise<void> {
   }
 
   if (CONFIG.quarantineChannelId) {
-    await client.move(CONFIG.quarantineChannelId);
+    if (String(client.cid) !== String(CONFIG.quarantineChannelId)) {
+      await client.move(CONFIG.quarantineChannelId);
+    }
     console.log(`[QUARANTINE] ${client.nickname} (${client.country ?? "?"})`);
   } else {
     await client.kickFromServer(msgs.kickReason);
